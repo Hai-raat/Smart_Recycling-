@@ -1,0 +1,45 @@
+/* Smart Recycling Facility Simulator: simple, high-contrast, large readable sans-serif text */
+.root {
+    -fx-font-family: "Segoe UI", "Helvetica Neue", Arial, "DejaVu Sans", sans-serif;
+    -fx-font-size: 13px;
+    -fx-base: #f4f7fa;
+    -fx-background: #f4f7fa;
+    -fx-text-fill: #1f2d3a;
+}
+
+.header { -fx-background-color: #ffffff; -fx-border-color: transparent transparent #d5dde5 transparent; }
+.app-title { -fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #1f5f3f; }
+.app-subtitle { -fx-text-fill: #6b7785; -fx-font-size: 13px; }
+.toolbar { -fx-background-color: #f4f7fa; }
+
+.button { -fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 6 16 6 16; -fx-font-weight: bold; }
+.button.primary { -fx-background-color: #2e8b57; -fx-text-fill: white; }
+.button.primary:hover { -fx-background-color: #267549; }
+.button.primary:disabled { -fx-background-color: #9cc7b0; -fx-text-fill: white; }
+
+.hint { -fx-text-fill: #6b7785; -fx-font-size: 12px; }
+.section-title { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #1f2d3a; }
+
+.tile { -fx-background-color: white; -fx-background-radius: 12; -fx-border-color: #d5dde5; -fx-border-radius: 12;
+        -fx-padding: 8 12 8 12; }
+.tile-title { -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #6b7785; }
+.tile-value { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #1f2d3a; }
+
+.settings { -fx-background-color: #f4f7fa; -fx-border-color: transparent #d5dde5 transparent transparent; }
+.titled-pane > .title { -fx-font-weight: bold; }
+.text-field { -fx-background-radius: 6; }
+
+.statusbar { -fx-background-color: #ffffff; -fx-border-color: #d5dde5 transparent transparent transparent; }
+.status-error { -fx-text-fill: #c0392b; -fx-font-weight: bold; }
+
+.table-row-cell.hot-row { -fx-background-color: #fde4e1; }
+.tab-pane > .tab-header-area > .headers-region > .tab { -fx-padding: 6 18 6 18; }
+.tab-label { -fx-font-size: 14px; -fx-font-weight: bold; }
+
+/* charts */
+.chart-bar { -fx-bar-fill: #3f86a8; }
+.default-color0.chart-series-line { -fx-stroke: #2f80ed; -fx-stroke-width: 2.5px; }
+.default-color1.chart-series-line { -fx-stroke: #e07b00; -fx-stroke-width: 2.5px; }
+.default-color0.chart-legend-item-symbol { -fx-background-color: #2f80ed; }
+.default-color1.chart-legend-item-symbol { -fx-background-color: #e07b00; }
+.chart-title { -fx-font-size: 14px; -fx-font-weight: bold; }

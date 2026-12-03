@@ -1,235 +1,319 @@
 package simu.view;
 
-import java.io.File;
-import java.util.Locale;
-
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.control.TextArea;
-import javafx.scene.control.TextField;
-import javafx.scene.control.TitledPane;
-import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.GridPane;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.VBox;
+import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import simu.controller.AppPaths;
 import simu.controller.ISimulatorUI;
+import simu.controller.RunState;
+import simu.controller.SimulationRunner;
 import simu.controller.SimulatorController;
+import simu.model.FacilitySnapshot;
 import simu.model.SimulationConfig;
 import simu.model.SimulationResults;
-import simu.model.WasteType;
+import simu.persistence.CsvRunHistory;
+import simu.persistence.FileScenarioRepository;
+import simu.persistence.RunRecord;
 
+import java.io.File;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The view of the MVC structure (JavaFX). It builds the window, forwards the user's actions to the
+ * {@link SimulatorController} and shows whatever the controller sends back through {@link ISimulatorUI}.
+ * It contains no simulation logic.
+ */
 public class SimulatorGUI extends Application implements ISimulatorUI {
+	private static final double[] SPEEDS = {0.25, 0.5, 1, 2, 4, 8, 16, SimulationRunner.MAX_SPEED};
+	private static final String[] SPEED_LABELS = {"0.25x", "0.5x", "1x", "2x", "4x", "8x", "16x", "Max"};
+	private static final int DEFAULT_SPEED_INDEX = 3;
 
-    private SimulatorController controller;
+	private SimulatorController controller;
+	private final SettingsPanel settings = new SettingsPanel();
+	private final FacilityView facility = new FacilityView();
+	private final ResultsPanel results = new ResultsPanel();
+	private final HistoryPanel history = new HistoryPanel();
+	private final TabPane tabs = new TabPane();
+	private Tab facilityTab, resultsTab;
 
-    private final TextField duration = field(), arrival = field(), seed = field(),
-            storage = field(), minQty = field(), maxQty = field();
-    private final TextField[] shares = new TextField[WasteType.values().length];
-    private final TextField[] servers = new TextField[SimulationConfig.STATION_NAMES.length];
-    private final TextField[] means = new TextField[servers.length];
-    private final TextField[] stds = new TextField[servers.length];
-    private final Button startButton = new Button("Start");
-    private final Button saveButton = new Button("Save results (CSV)");
-    private final Label status = new Label("Ready");
-    private final TextArea resultArea = new TextArea();
+	private final Button startButton = new Button("Start");
+	private final Button pauseButton = new Button("Pause");
+	private final Button stepButton = new Button("Step");
+	private final Button resetButton = new Button("Reset");
+	private final Button helpButton = new Button("Help");
+	private final Slider speedSlider = new Slider(0, SPEEDS.length - 1, DEFAULT_SPEED_INDEX);
+	private final Label speedLabel = new Label(SPEED_LABELS[DEFAULT_SPEED_INDEX]);
+	private final Label clockLabel = new Label("Time --:--");
+	private final ProgressBar progress = new ProgressBar(0);
+	private final Label statusLabel = new Label("Ready. Choose a scenario or change the settings, then press Start.");
+	private RunState state = RunState.IDLE;
+	private double lastDuration = 480;
 
-    private static TextField field() {
-        TextField t = new TextField();
-        t.setPrefColumnCount(6);
-        return t;
-    }
+	@Override
+	public void start(Stage stage) {
+		controller = new SimulatorController(this,
+				new FileScenarioRepository(AppPaths.scenarioFolder()), new CsvRunHistory(AppPaths.historyFile()));
 
-    @Override
-    public void init() {
-        controller = new SimulatorController(this);
-    }
+		BorderPane root = new BorderPane();
+		root.setTop(buildHeader());
+		root.setLeft(settings);
+		root.setCenter(buildTabs());
+		root.setBottom(buildStatusBar());
 
-    @Override
-    public void start(Stage stage) {
-        // --- general parameters
-        GridPane general = new GridPane();
-        general.setHgap(8);
-        general.setVgap(6);
-        addRow(general, 0, "Duration (min)", duration);
-        addRow(general, 1, "Mean arrival interval (min)", arrival);
-        addRow(general, 2, "Random seed (0 = random)", seed);
-        addRow(general, 3, "Storage capacity (kg)", storage);
-        addRow(general, 4, "Batch size min (kg)", minQty);
-        addRow(general, 5, "Batch size max (kg)", maxQty);
+		wire(stage);
 
-        // --- waste-type proportions
-        GridPane mix = new GridPane();
-        mix.setHgap(8);
-        mix.setVgap(6);
-        for (int i = 0; i < shares.length; i++) {
-            shares[i] = field();
-            addRow(mix, i, WasteType.values()[i].getLabel() + " share", shares[i]);
-        }
+		Scene scene = new Scene(root, 1400, 860);
+		var css = getClass().getResource("/style.css");
+		if (css != null) scene.getStylesheets().add(css.toExternalForm());
+		scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+			javafx.scene.Node f = scene.getFocusOwner();
+			boolean typing = f instanceof TextInputControl || f instanceof ButtonBase || f instanceof ComboBoxBase;
+			if (e.getCode() == KeyCode.SPACE && !typing) {
+				onPauseOrResume();
+				e.consume();
+			}
+		});
 
-        // --- station table
-        GridPane stations = new GridPane();
-        stations.setHgap(8);
-        stations.setVgap(6);
-        stations.add(new Label("Station"), 0, 0);
-        stations.add(new Label("Capacity"), 1, 0);
-        stations.add(new Label("Mean (min)"), 2, 0);
-        stations.add(new Label("Std-dev"), 3, 0);
-        for (int i = 0; i < servers.length; i++) {
-            servers[i] = field();
-            means[i] = field();
-            stds[i] = field();
-            stations.add(new Label(SimulationConfig.STATION_NAMES[i]), 0, i + 1);
-            stations.add(servers[i], 1, i + 1);
-            stations.add(means[i], 2, i + 1);
-            stations.add(stds[i], 3, i + 1);
-        }
+		stage.setTitle("Smart Recycling Facility Simulator");
+		stage.setMinWidth(1100);
+		stage.setMinHeight(700);
+		stage.setScene(scene);
+		stage.setOnCloseRequest(e -> { controller.reset(); facility.stop(); });
+		stage.show();
 
-        VBox inputs = new VBox(12,
-                titled("General", general), titled("Material mix", mix), titled("Stations", stations));
-        inputs.setPadding(new Insets(10));
-        ScrollPane left = new ScrollPane(inputs);
-        left.setFitToWidth(true);
+		facility.start();
+		controller.init();
+		setRunState(RunState.IDLE);
+	}
 
-        // --- results
-        resultArea.setEditable(false);
-        resultArea.setStyle("-fx-font-family: 'monospaced';");
-        BorderPane.setMargin(resultArea, new Insets(10));
+	// ---------------------------------------------------------------- building the window
 
-        startButton.setOnAction(e -> onStart());
-        saveButton.setOnAction(e -> onSave(stage));
-        saveButton.setDisable(true);
-        HBox bar = new HBox(10, startButton, saveButton, status);
-        bar.setPadding(new Insets(10));
+	private VBox buildHeader() {
+		Label title = new Label("Smart Recycling Facility Simulator");
+		title.getStyleClass().add("app-title");
+		Label sub = new Label("See how waste flows through a recycling facility, find the bottleneck and try changes.");
+		sub.getStyleClass().add("app-subtitle");
+		VBox titles = new VBox(2, title, sub);
 
-        BorderPane root = new BorderPane();
-        root.setTop(bar);
-        root.setLeft(left);
-        root.setCenter(resultArea);
+		startButton.getStyleClass().add("primary");
+		startButton.setTooltip(new Tooltip("Start a new simulation run with the current settings"));
+		pauseButton.setTooltip(new Tooltip("Pause or resume the run (Space bar)"));
+		stepButton.setTooltip(new Tooltip("Go forward to the next event, one at a time"));
+		resetButton.setTooltip(new Tooltip("Stop the run and clear the animation"));
 
-        showConfig(controller.getDefaultConfig());   // model -> view
+		speedSlider.setMajorTickUnit(1);
+		speedSlider.setMinorTickCount(0);
+		speedSlider.setSnapToTicks(true);
+		speedSlider.setShowTickMarks(true);
+		speedSlider.setPrefWidth(190);
+		speedSlider.setTooltip(new Tooltip("How fast the simulation is shown. Max = as fast as possible."));
+		Label speedTitle = new Label("Speed");
+		speedLabel.setMinWidth(40);
+		speedLabel.setStyle("-fx-font-weight: bold;");
 
-        stage.setTitle("Smart Recycling Facility Simulator");
-        stage.setScene(new Scene(root, 1000, 650));
-        stage.show();
-    }
+		progress.setPrefWidth(200);
+		clockLabel.setStyle("-fx-font-weight: bold;");
+		clockLabel.setMinWidth(210);
 
-    private static void addRow(GridPane g, int row, String label, TextField f) {
-        g.add(new Label(label), 0, row);
-        g.add(f, 1, row);
-    }
+		Region spacer = new Region();
+		HBox.setHgrow(spacer, Priority.ALWAYS);
+		HBox bar = new HBox(10, startButton, pauseButton, stepButton, resetButton,
+				new Separator(javafx.geometry.Orientation.VERTICAL), speedTitle, speedSlider, speedLabel,
+				new Separator(javafx.geometry.Orientation.VERTICAL), clockLabel, progress, spacer, helpButton);
+		bar.setAlignment(Pos.CENTER_LEFT);
+		bar.setPadding(new Insets(8, 12, 8, 12));
+		bar.getStyleClass().add("toolbar");
 
-    private static TitledPane titled(String title, javafx.scene.Node content) {
-        TitledPane p = new TitledPane(title, content);
-        p.setCollapsible(false);
-        return p;
-    }
+		VBox header = new VBox(titles, bar);
+		titles.setPadding(new Insets(10, 14, 6, 14));
+		header.getStyleClass().add("header");
+		return header;
+	}
 
-    // ---------- View -> Controller
-    private void onStart() {
-        try {
-            controller.startSimulation(readConfig());
-        } catch (NumberFormatException ex) {
-            showError("Please enter valid numbers in all fields.");
-        }
-    }
+	private TabPane buildTabs() {
+		facilityTab = new Tab("Facility", facility);
+		resultsTab = new Tab("Results", results);
+		Tab historyTab = new Tab("History", history);
+		for (Tab t : new Tab[] {facilityTab, resultsTab, historyTab}) t.setClosable(false);
+		tabs.getTabs().addAll(facilityTab, resultsTab, historyTab);
+		facility.setPadding(new Insets(10));
+		resultsTab.setOnSelectionChanged(e -> { if (resultsTab.isSelected()) resultsTab.setText("Results"); });
+		return tabs;
+	}
 
-    private SimulationConfig readConfig() {
-        SimulationConfig c = new SimulationConfig();
-        c.duration = d(duration);
-        c.meanArrivalInterval = d(arrival);
-        c.seed = Long.parseLong(seed.getText().trim());
-        c.storageCapacity = d(storage);
-        c.minQuantity = d(minQty);
-        c.maxQuantity = d(maxQty);
-        for (int i = 0; i < shares.length; i++) {
-            c.proportions[i] = d(shares[i]);
-        }
-        for (int i = 0; i < servers.length; i++) {
-            c.servers[i] = Integer.parseInt(servers[i].getText().trim());
-            c.serviceMean[i] = d(means[i]);
-            c.serviceStd[i] = d(stds[i]);
-        }
-        return c;
-    }
+	private HBox buildStatusBar() {
+		statusLabel.setWrapText(true);
+		HBox bar = new HBox(statusLabel);
+		bar.setPadding(new Insets(6, 14, 6, 14));
+		bar.getStyleClass().add("statusbar");
+		return bar;
+	}
 
-    private static double d(TextField f) {
-        return Double.parseDouble(f.getText().trim().replace(',', '.'));
-    }
+	// ---------------------------------------------------------------- user actions (view -> controller)
 
-    private void onSave(Stage stage) {
-        FileChooser fc = new FileChooser();
-        fc.setInitialFileName("simulation_results.csv");
-        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV", "*.csv"));
-        File f = fc.showSaveDialog(stage);
-        if (f != null) {
-            controller.saveResults(f.toPath());
-        }
-    }
+	private void wire(Stage stage) {
+		startButton.setOnAction(e -> onStart());
+		pauseButton.setOnAction(e -> onPauseOrResume());
+		stepButton.setOnAction(e -> controller.step());
+		resetButton.setOnAction(e -> onReset());
+		helpButton.setOnAction(e -> showHelp());
+		speedSlider.valueProperty().addListener((o, a, b) -> {
+			int i = (int) Math.round(b.doubleValue());
+			speedLabel.setText(SPEED_LABELS[i]);
+			controller.setSpeed(SPEEDS[i]);
+			facility.setSpeed(SPEEDS[i]);
+		});
+		controller.setSpeed(SPEEDS[DEFAULT_SPEED_INDEX]);
+		facility.setSpeed(SPEEDS[DEFAULT_SPEED_INDEX]);
 
-    @Override
-    public void showConfig(SimulationConfig c) {
-        runFx(() -> {
-            duration.setText(fmt(c.duration));
-            arrival.setText(fmt(c.meanArrivalInterval));
-            seed.setText(Long.toString(c.seed));
-            storage.setText(fmt(c.storageCapacity));
-            minQty.setText(fmt(c.minQuantity));
-            maxQty.setText(fmt(c.maxQuantity));
-            for (int i = 0; i < shares.length; i++) {
-                shares[i].setText(fmt(c.proportions[i]));
-            }
-            for (int i = 0; i < servers.length; i++) {
-                servers[i].setText(Integer.toString(c.servers[i]));
-                means[i].setText(fmt(c.serviceMean[i]));
-                stds[i].setText(fmt(c.serviceStd[i]));
-            }
-        });
-    }
+		facility.setOnMachineClicked(controller::toggleBreakdown);
+		facility.setOnSnapshot(this::onSnapshot);
 
-    @Override
-    public void showResults(SimulationResults r) {
-        runFx(() -> {
-            resultArea.setText(r.toText());
-            status.setText("Finished");
-            saveButton.setDisable(false);
-        });
-    }
+		settings.setOnSave(controller::saveScenario);
+		settings.setOnLoad(controller::loadScenario);
+		settings.setOnDelete(controller::deleteScenario);
 
-    @Override
-    public void showError(String message) {
-        runFx(() -> {
-            status.setText("Error");
-            new Alert(Alert.AlertType.ERROR, message).showAndWait();
-        });
-    }
+		history.getClearButton().setOnAction(e -> controller.clearHistory());
+		results.getExportButton().setOnAction(e -> {
+			FileChooser fc = new FileChooser();
+			fc.setTitle("Export results");
+			fc.setInitialFileName("simulation_results.csv");
+			fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV files", "*.csv"));
+			File f = fc.showSaveDialog(stage);
+			if (f != null) controller.exportResults(f.toPath());
+		});
+	}
 
-    @Override
-    public void setRunning(boolean running) {
-        runFx(() -> {
-            startButton.setDisable(running);
-            if (running) {
-                status.setText("Running...");
-            }
-        });
-    }
+	private void onStart() {
+		SimulationConfig config;
+		try {
+			config = settings.readConfig();
+			config.validate();
+		} catch (IllegalArgumentException ex) {
+			showError(ex.getMessage());
+			return;
+		}
+		lastDuration = config.getDuration();
+		facility.clear();
+		results.clear(true);
+		progress.setProgress(0);
+		tabs.getSelectionModel().select(facilityTab);
+		setStatus("Running...", false);
+		controller.start(config);
+	}
 
-    private static String fmt(double v) {
-        return v == Math.rint(v) ? String.format(Locale.US, "%.0f", v) : String.format(Locale.US, "%s", v);
-    }
+	private void onPauseOrResume() {
+		if (state == RunState.RUNNING) controller.pause();
+		else if (state == RunState.PAUSED) controller.resume();
+	}
 
-    private static void runFx(Runnable r) {
-        if (Platform.isFxApplicationThread()) {
-            r.run();
-        } else {
-            Platform.runLater(r);
-        }
-    }
+	private void onReset() {
+		controller.reset();
+		facility.clear();
+		results.clear(false);
+		progress.setProgress(0);
+		clockLabel.setText("Time --:--");
+		setStatus("Reset. Press Start to run again.", false);
+	}
+
+	private void showHelp() {
+		Alert a = new Alert(Alert.AlertType.INFORMATION);
+		a.setTitle("How to use the simulator");
+		a.setHeaderText("Smart Recycling Facility Simulator");
+		TextArea t = new TextArea(
+				"1. Pick a scenario on the left (or change any setting) and press Start.\n\n"
+				+ "2. Watch the Facility tab: coloured dots are batches of waste (P plastic, A paper, G glass, M metal, X contaminated). "
+				+ "Dots in a station's queue row are waiting. A green status means it is working, orange means it is blocked "
+				+ "because storage is full, red means broken.\n\n"
+				+ "3. While it runs you can: pause / resume (Space), step to the next event, change the speed, "
+				+ "or click Sorting / a processing line to break it down or repair it.\n\n"
+				+ "4. When the run ends, open the Results tab. Red rows are the bottlenecks. "
+				+ "Export the numbers as CSV if you like.\n\n"
+				+ "5. Save your settings as a scenario, run another one, and compare both in the History tab.\n\n"
+				+ "Tip: set the random seed to a number other than 0 to repeat exactly the same run.");
+		t.setWrapText(true);
+		t.setEditable(false);
+		t.setPrefSize(560, 360);
+		a.getDialogPane().setContent(t);
+		a.showAndWait();
+	}
+
+	// ---------------------------------------------------------------- controller -> view (ISimulatorUI)
+
+	/** Called on the JavaFX thread for every new snapshot. */
+	private void onSnapshot(FacilitySnapshot s) {
+		clockLabel.setText(String.format(Locale.US, "Time %s  (%.0f of %.0f min)", clock(s.time()), s.time(), s.duration()));
+		progress.setProgress(s.duration() == 0 ? 0 : Math.min(1, s.time() / s.duration()));
+		results.liveSample(s);
+	}
+
+	/** Shift starts at 06:00. */
+	private static String clock(double minutes) {
+		int m = (int) minutes;
+		return String.format(Locale.US, "%02d:%02d", (6 + m / 60) % 24, m % 60);
+	}
+
+	@Override
+	public void showConfig(SimulationConfig config) { runFx(() -> settings.showConfig(config)); }
+
+	@Override
+	public void showScenarioNames(List<String> names) { runFx(() -> settings.setScenarioNames(names)); }
+
+	@Override
+	public void showSnapshot(FacilitySnapshot snapshot) { facility.update(snapshot); }   // thread-safe hand-over
+
+	@Override
+	public void showResults(SimulationResults r) {
+		runFx(() -> {
+			results.showResults(r);
+			if (!resultsTab.isSelected()) resultsTab.setText("Results (new)");
+			setStatus(String.format(Locale.US, "Run finished: %.1f t received, %.1f t recovered (%.0f %%). "
+					+ "Open the Results tab for details.", r.receivedKg / 1000, r.dispatchedKg / 1000, r.recoveryRate * 100), false);
+		});
+	}
+
+	@Override
+	public void showHistory(List<RunRecord> list) { runFx(() -> history.show(list)); }
+
+	@Override
+	public void setRunState(RunState s) {
+		runFx(() -> {
+			state = s;
+			boolean active = s == RunState.RUNNING || s == RunState.PAUSED;
+			startButton.setDisable(active);
+			startButton.setText(s == RunState.FINISHED ? "Run again" : "Start");
+			pauseButton.setDisable(!active);
+			pauseButton.setText(s == RunState.PAUSED ? "Resume" : "Pause");
+			stepButton.setDisable(!active);
+			resetButton.setDisable(s == RunState.IDLE);
+			settings.setLocked(active);
+			if (s == RunState.PAUSED) setStatus("Paused. Press Resume, or Step to go forward one event.", false);
+			else if (s == RunState.RUNNING && statusLabel.getText().startsWith("Paused")) setStatus("Running...", false);
+		});
+	}
+
+	@Override
+	public void showError(String message) { runFx(() -> setStatus(message, true)); }
+
+	@Override
+	public void showMessage(String message) { runFx(() -> setStatus(message, false)); }
+
+	private void setStatus(String text, boolean error) {
+		statusLabel.setText(text);
+		statusLabel.getStyleClass().remove("status-error");
+		if (error) statusLabel.getStyleClass().add("status-error");
+	}
+
+	private static void runFx(Runnable r) {
+		if (Platform.isFxApplicationThread()) r.run(); else Platform.runLater(r);
+	}
 }
