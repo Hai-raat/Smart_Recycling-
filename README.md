@@ -1,5 +1,6 @@
 # Smart Recycling Facility Simulator
 
+<<<<<<< HEAD
 A Java / JavaFX discrete-event simulator of a recycling facility. Batches of plastic, paper, glass,
 metal and contaminated waste arrive, are weighed and sorted, follow their own processing line into a
 storage area with limited capacity, and leave by truck. You can change the settings, watch the facility
@@ -83,3 +84,7 @@ More detail: [docs/Architecture.md](docs/Architecture.md), [docs/UserManual.md](
 * Persistence uses files (allowed by the project requirements). Because the GUI and controller only know
   the `ScenarioRepository` and `RunHistory` interfaces, a JDBC / JPA database version can be added as a
   new class without changing them.
+=======
+Java three-phase discrete-event simulator of a recycling facility (batches of plastic, paper, glass,
+metal and contaminated waste) with a JavaFX GUI built on the MVC pattern. Maven project.
+>>>>>>> f6ff3daeddcfe4166be60d6394038c7e1b78dd9e
