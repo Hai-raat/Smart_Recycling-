@@ -10,6 +10,7 @@
 | `SimulationRunnerTest` | a run at maximum speed finishes and delivers results; pause really stops time; step advances exactly one event; speed can be changed while running; a machine broken during a run shows in the snapshot |
 | `FlowLayoutTest` | every route of the animation starts and ends at the right station; all route segments are horizontal or vertical; the position along a route is clamped to its ends; clicking a station finds it and empty space finds nothing; the layout scales from 120 x 80 to 3000 x 600 pixels |
 | `PaletteTest` | each station state has its colour (working green, idle grey, waiting orange, broken red); the brand colour converts to CSS correctly |
+| `ResultsTextTest` | the Received card also shows the waste still inside at the end, and the Recovered card the throughput (both are printouts promised in the definition document) |
 
 ## GUI checks
 

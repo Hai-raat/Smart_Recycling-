@@ -73,7 +73,7 @@ again to repair it. A broken machine finishes what it has started but takes no n
 ![Results](images/results.png)
 
 * **Cards:**
-  * waste received, recovered and rejected
+  * waste received (with what is still inside at the end), recovered (with the throughput in kg/min) and rejected
   * recovery rate (recovered / received)
   * mean time in the facility
   * the **bottleneck**, which is the busiest station

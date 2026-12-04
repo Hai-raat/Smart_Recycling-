@@ -189,8 +189,8 @@ public class ResultsPanel extends ScrollPane {
 		placeholder.setVisible(false);
 		placeholder.setManaged(false);
 		tiles.getChildren().setAll(
-				tile("RECEIVED", f1(r.receivedKg / 1000) + " t", r.batchesReceived + " batches"),
-				tile("RECOVERED", f1(r.dispatchedKg / 1000) + " t", r.batchesDispatched + " batches"),
+				tile("RECEIVED", f1(r.receivedKg / 1000) + " t", ResultsText.receivedNote(r)),
+				tile("RECOVERED", f1(r.dispatchedKg / 1000) + " t", ResultsText.recoveredNote(r)),
 				tile("REJECTED", f1(r.rejectedKg / 1000) + " t", r.batchesRejected + " batches"),
 				tile("RECOVERY RATE", pct(r.recoveryRate), "recovered / received"),
 				tile("TIME IN SYSTEM", f1(r.meanTimeInSystem) + " min", "finished batches"),
