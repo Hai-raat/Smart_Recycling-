@@ -6,3 +6,4 @@ out/
 .vscode/
 # created at run time
 data/run_history.csv
+.superpowers/
