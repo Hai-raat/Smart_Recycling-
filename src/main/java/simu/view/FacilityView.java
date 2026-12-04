@@ -4,16 +4,16 @@ import javafx.animation.AnimationTimer;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
+import javafx.scene.Cursor;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.layout.*;
 import javafx.scene.control.Label;
+import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
-import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 import simu.model.*;
 
@@ -23,18 +23,22 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /**
- * Animated 2D picture of the recycling facility: stations with their state and queues,
- * storage fill levels, roads and moving batch markers.
+ * Animated "calm flow" picture of the recycling facility.
+ *
+ * <p>Stations are circles: the number inside is the queue length and the ring colour shows the
+ * state (green working, grey idle, orange waiting because storage is full, red broken). Storages are
+ * tanks that fill up, and batches are coloured dots gliding along the pipes.</p>
  *
  * <p>The simulation thread hands over {@link FacilitySnapshot}s with {@link #update}; this class never
  * calls back into the model. Drawing happens on the JavaFX thread in an {@link AnimationTimer}.
- * Clicking a machine reports its station number so the user can break it down or repair it.</p>
+ * Clicking Sorting or a processing line reports its station number so the user can break it or repair it.</p>
  */
 public class FacilityView extends BorderPane {
 	private static final int MAX_MARKERS = 250;
 	private static final int MAX_INCOMING = 600;
+	private static final double DOT_RADIUS = 6;
 
-	/** A batch marker travelling along a road. */
+	/** A batch marker travelling along a pipe. */
 	private static class Marker {
 		final Move move; final long startNanos;
 		Marker(Move m, long s) { move = m; startNanos = s; }
@@ -45,42 +49,73 @@ public class FacilityView extends BorderPane {
 	private final AnimationTimer timer;
 	private final Queue<Move> incoming = new ConcurrentLinkedQueue<>();
 	private final List<Marker> markers = new ArrayList<>();
-	private final Map<FacilityNode, double[]> lastRects = new EnumMap<>(FacilityNode.class);
 
 	private volatile FacilitySnapshot latest;
 	private volatile double travelMs = 800;
 	private volatile boolean clearRequested = false;
 	private FacilitySnapshot lastReported;
+	private FlowLayout layout = new FlowLayout(900, 500);
 	private IntConsumer onMachineClicked = i -> { };
 	private Consumer<FacilitySnapshot> onSnapshot = s -> { };
 
-	private final Label arrived = tileValue(), sorted = tileValue(), recovered = tileValue(),
-			rejected = tileValue(), inFacility = tileValue();
+	private final Label received = tileValue("0.0 t"), recovered = tileValue("0.0 t"),
+			rejected = tileValue("0.0 t"), inFacility = tileValue("0");
 	private long lastTileUpdate = 0;
 	private long lastDraw = 0;
 	private double lastW = -1, lastH = -1;
 
 	public FacilityView() {
-		holder.setMinSize(640, 380);
+		holder.setMinSize(480, 280);
 		canvas.widthProperty().bind(holder.widthProperty());
 		canvas.heightProperty().bind(holder.heightProperty());
 		canvas.setOnMouseClicked(e -> {
-			for (Map.Entry<FacilityNode, double[]> en : lastRects.entrySet()) {
-				double[] r = en.getValue();
-				if (e.getX() >= r[0] && e.getX() <= r[0] + r[2] && e.getY() >= r[1] && e.getY() <= r[1] + r[3]) {
-					int station = en.getKey().ordinal() - 1;      // FacilityNode.ofStation(i) == values()[1 + i]
-					if (station >= SimulationConfig.SORTING && station <= SimulationConfig.METAL)
-						onMachineClicked.accept(station);
-					return;
-				}
-			}
+			int station = clickableStation(e.getX(), e.getY());
+			if (station >= 0) onMachineClicked.accept(station);
 		});
+		canvas.setOnMouseMoved(e -> canvas.setCursor(clickableStation(e.getX(), e.getY()) >= 0 ? Cursor.HAND : Cursor.DEFAULT));
+		setTop(buildLegend());
 		setCenter(holder);
 		setBottom(buildTiles());
 
 		timer = new AnimationTimer() {
 			@Override public void handle(long now) { frame(now); }
 		};
+	}
+
+	/** Key above the drawing: what the ring colours and the dot colours mean. */
+	private static FlowPane buildLegend() {
+		FlowPane legend = new FlowPane(14, 6);
+		legend.setPadding(new Insets(0, 0, 8, 2));
+		legend.setAlignment(Pos.CENTER_LEFT);
+		String[] states = {"working", "idle", "waiting (storage full)", "broken"};
+		Color[] colours = {Palette.OK, Palette.IDLE, Palette.WARN, Palette.BAD};
+		for (int i = 0; i < states.length; i++) {
+			javafx.scene.shape.Circle ring = new javafx.scene.shape.Circle(6, Palette.CARD);
+			ring.setStroke(colours[i]);
+			ring.setStrokeWidth(3);
+			legend.getChildren().add(legendItem(ring, states[i]));
+		}
+		legend.getChildren().add(new javafx.scene.control.Separator(javafx.geometry.Orientation.VERTICAL));
+		for (WasteType t : WasteType.values())
+			legend.getChildren().add(legendItem(new javafx.scene.shape.Circle(6, Palette.of(t)), t.getLabel()));
+		Label hint = new Label("Number in a circle = batches waiting.  Click Sorting or a material line to break it or repair it.");
+		hint.getStyleClass().add("hint");
+		legend.getChildren().add(hint);
+		return legend;
+	}
+
+	private static HBox legendItem(javafx.scene.Node symbol, String text) {
+		HBox item = new HBox(6, symbol, new Label(text));
+		item.setAlignment(Pos.CENTER_LEFT);
+		return item;
+	}
+
+	/** Station number under the mouse if it can be broken down (Sorting and the four lines), else -1. */
+	private int clickableStation(double x, double y) {
+		FacilityNode n = layout.hit(x, y);
+		if (n == null || FlowLayout.isStorage(n)) return -1;
+		int station = n.ordinal() - 1;                 // FacilityNode.ofStation(i) == values()[1 + i]
+		return station >= SimulationConfig.SORTING && station <= SimulationConfig.METAL ? station : -1;
 	}
 
 	// ---------------------------------------------------------------- API used by the application
@@ -102,7 +137,7 @@ public class FacilityView extends BorderPane {
 		latest = null;
 	}
 
-	/** Visualisation speed: faster simulation means shorter marker trips. */
+	/** Visualisation speed: a faster simulation means shorter dot trips. Does not affect the model. */
 	public void setSpeed(double factor) {
 		travelMs = Double.isInfinite(factor) ? 80 : Math.max(120, Math.min(1100, 800 / Math.sqrt(factor)));
 	}
@@ -111,18 +146,18 @@ public class FacilityView extends BorderPane {
 	/** Called on the JavaFX thread whenever a new snapshot has arrived. */
 	public void setOnSnapshot(Consumer<FacilitySnapshot> c) { onSnapshot = c; }
 
-	// ---------------------------------------------------------------- statistics tiles
+	// ---------------------------------------------------------------- the 4 big numbers
 
-	private static Label tileValue() {
-		Label l = new Label("0.0 t");
+	private static Label tileValue(String text) {
+		Label l = new Label(text);
 		l.getStyleClass().add("tile-value");
 		return l;
 	}
 
 	private HBox buildTiles() {
-		HBox box = new HBox(10, tile("ARRIVED", arrived), tile("SORTED", sorted),
-				tile("RECOVERED", recovered), tile("REJECTED", rejected), tile("IN FACILITY", inFacility));
-		box.setPadding(new Insets(8, 0, 0, 0));
+		HBox box = new HBox(10, tile("Received", received), tile("Recovered", recovered),
+				tile("Rejected", rejected), tile("In facility (batches)", inFacility));
+		box.setPadding(new Insets(10, 0, 0, 0));
 		box.setAlignment(Pos.CENTER);
 		for (javafx.scene.Node n : box.getChildren()) HBox.setHgrow(n, Priority.ALWAYS);
 		return box;
@@ -139,11 +174,10 @@ public class FacilityView extends BorderPane {
 	}
 
 	private void updateTiles(FacilitySnapshot s) {
-		arrived.setText(tonnes(s.arrivedKg()));
-		sorted.setText(tonnes(s.sortedKg()));
+		received.setText(tonnes(s.arrivedKg()));
 		recovered.setText(tonnes(s.recoveredKg()));
 		rejected.setText(tonnes(s.rejectedKg()));
-		inFacility.setText(s.batchesInFacility() + " batches");
+		inFacility.setText(Integer.toString(s.batchesInFacility()));
 	}
 
 	private static String tonnes(double kg) { return String.format(Locale.US, "%.1f t", kg / 1000); }
@@ -156,12 +190,12 @@ public class FacilityView extends BorderPane {
 			markers.clear();
 			incoming.clear();
 			lastReported = null;
-			arrived.setText("0.0 t"); sorted.setText("0.0 t"); recovered.setText("0.0 t");
-			rejected.setText("0.0 t"); inFacility.setText("0 batches");
+			received.setText("0.0 t"); recovered.setText("0.0 t"); rejected.setText("0.0 t"); inFacility.setText("0");
+			lastDraw = 0;
 		}
 		FacilitySnapshot snap = latest;
 		boolean changed = snap != lastReported;
-		if (snap != null && snap != lastReported) {
+		if (snap != null && changed) {
 			lastReported = snap;
 			onSnapshot.accept(snap);
 			if (now - lastTileUpdate > 80_000_000L || snap.finished()) {
@@ -174,8 +208,8 @@ public class FacilityView extends BorderPane {
 			markers.add(new Marker(m, now));
 			if (markers.size() > MAX_MARKERS) markers.remove(0);
 		}
-		// Draw only when something moves or changed (at most about 40 times a second); an idle screen
-		// is redrawn twice a second. This keeps processor load, heat and battery use low.
+		// Draw only when something moves or changed (at most about 40 times a second);
+		// an idle screen is redrawn twice a second. This keeps the processor load low.
 		boolean sizeChanged = canvas.getWidth() != lastW || canvas.getHeight() != lastH;
 		boolean active = changed || sizeChanged || !markers.isEmpty() || lastDraw == 0;
 		if (now - lastDraw < 25_000_000L) return;
@@ -186,320 +220,145 @@ public class FacilityView extends BorderPane {
 		draw(now, snap);
 	}
 
-	// ---------------------------------------------------------------- layout
-
-	private static double[] center(FacilityNode n) {   // normalised centre of each node
-		switch (n) {
-		case ARRIVAL: return new double[] {-0.03, 0.41};
-		case RECEPTION: return new double[] {0.09, 0.41};
-		case WEIGHING: return new double[] {0.225, 0.41};
-		case SORTING: return new double[] {0.36, 0.41};
-		case PLASTIC: return new double[] {0.565, 0.11};
-		case PAPER: return new double[] {0.565, 0.31};
-		case GLASS: return new double[] {0.565, 0.51};
-		case METAL: return new double[] {0.565, 0.71};
-		case REJECT: return new double[] {0.565, 0.91};
-		case STORAGE_PLASTIC: return new double[] {0.745, 0.11};
-		case STORAGE_PAPER: return new double[] {0.745, 0.31};
-		case STORAGE_GLASS: return new double[] {0.745, 0.51};
-		case STORAGE_METAL: return new double[] {0.745, 0.71};
-		case DISPATCH: return new double[] {0.895, 0.41};
-		default: return new double[] {1.03, 0.41};     // EXIT
-		}
-	}
-
-	private static double[] rect(FacilityNode n, double w, double h) {
-		double cw = 0.12 * w, ch = Math.min(0.16 * h, 92);
-		double[] c = center(n);
-		return new double[] {c[0] * w - cw / 2, c[1] * h - ch / 2, cw, ch};
-	}
-
-	/** Road / travel path in pixels between two nodes. */
-	private static double[][] path(FacilityNode from, FacilityNode to, double w, double h) {
-		double[] fr = rect(from, w, h), tr = rect(to, w, h);
-		double sx = from == FacilityNode.ARRIVAL ? center(from)[0] * w : fr[0] + fr[2];
-		double sy = fr[1] + fr[3] / 2;
-		double ex = to == FacilityNode.EXIT ? 1.03 * w : tr[0];
-		double ey = to == FacilityNode.EXIT ? sy : tr[1] + tr[3] / 2;
-		if (Math.abs(sy - ey) < 1) return new double[][] {{sx, sy}, {ex, ey}};
-		double jx = from == FacilityNode.SORTING ? 0.465 * w : 0.825 * w;
-		return new double[][] {{sx, sy}, {jx, sy}, {jx, ey}, {ex, ey}};
-	}
-
-	private static double length(double[][] p) {
-		double l = 0;
-		for (int i = 1; i < p.length; i++) l += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
-		return l;
-	}
-
-	private static double[] pointAt(double[][] p, double fraction) {
-		double target = length(p) * fraction;
-		for (int i = 1; i < p.length; i++) {
-			double seg = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
-			if (target <= seg || i == p.length - 1) {
-				double t = seg == 0 ? 1 : Math.min(1, target / seg);
-				return new double[] {p[i - 1][0] + (p[i][0] - p[i - 1][0]) * t, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * t};
-			}
-			target -= seg;
-		}
-		return p[p.length - 1];
-	}
-
-	private static final FacilityNode[][] ROADS = {
-		{FacilityNode.ARRIVAL, FacilityNode.RECEPTION}, {FacilityNode.RECEPTION, FacilityNode.WEIGHING},
-		{FacilityNode.WEIGHING, FacilityNode.SORTING},
-		{FacilityNode.SORTING, FacilityNode.PLASTIC}, {FacilityNode.SORTING, FacilityNode.PAPER},
-		{FacilityNode.SORTING, FacilityNode.GLASS}, {FacilityNode.SORTING, FacilityNode.METAL},
-		{FacilityNode.SORTING, FacilityNode.REJECT},
-		{FacilityNode.PLASTIC, FacilityNode.STORAGE_PLASTIC}, {FacilityNode.PAPER, FacilityNode.STORAGE_PAPER},
-		{FacilityNode.GLASS, FacilityNode.STORAGE_GLASS}, {FacilityNode.METAL, FacilityNode.STORAGE_METAL},
-		{FacilityNode.STORAGE_PLASTIC, FacilityNode.DISPATCH}, {FacilityNode.STORAGE_PAPER, FacilityNode.DISPATCH},
-		{FacilityNode.STORAGE_GLASS, FacilityNode.DISPATCH}, {FacilityNode.STORAGE_METAL, FacilityNode.DISPATCH},
-		{FacilityNode.DISPATCH, FacilityNode.EXIT}, {FacilityNode.REJECT, FacilityNode.EXIT}
-	};
-
 	// ---------------------------------------------------------------- drawing
 
 	private void draw(long now, FacilitySnapshot snap) {
 		double w = canvas.getWidth(), h = canvas.getHeight();
 		if (w < 50 || h < 50) return;
+		layout = new FlowLayout(w, h);
 		GraphicsContext gc = canvas.getGraphicsContext2D();
-		gc.setFill(Palette.BACKGROUND);
-		gc.fillRoundRect(0, 0, w, h, 24, 24);
+		gc.clearRect(0, 0, w, h);
+		gc.setFill(Palette.CARD);
+		gc.fillRoundRect(0, 0, w, h, 18, 18);
 
-		drawRoads(gc, w, h);
-		lastRects.clear();
-
+		drawPipes(gc);
+		drawMarkers(gc, now);          // under the stations: a dot slides into a station instead of covering its number
 		for (FacilityNode n : FacilityNode.values()) {
 			if (n == FacilityNode.ARRIVAL || n == FacilityNode.EXIT) continue;
-			double[] r = rect(n, w, h);
-			lastRects.put(n, r);
-			drawNode(gc, n, r, snap);
+			if (FlowLayout.isStorage(n)) drawTank(gc, n, snap);
+			else drawStation(gc, n, snap);
 		}
-		drawTruck(gc, 2, center(FacilityNode.RECEPTION)[1] * h - 8, Palette.TEAL);
-		drawTruck(gc, 0.962 * w, center(FacilityNode.DISPATCH)[1] * h - 8, Palette.TEAL);
-		drawMarkers(gc, now, w, h);
-		drawLegend(gc, w, h);
-		drawProgress(gc, w, h, snap);
+		if (snap == null) {
+			gc.setTextAlign(TextAlignment.LEFT);
+			gc.setTextBaseline(VPos.CENTER);
+			gc.setFill(Palette.MUTED);
+			gc.setFont(Font.font("System", FontWeight.BOLD, 16));
+			gc.fillText("Press Start to run the simulation", 0.03 * w, Math.max(110, 0.30 * h));
+		}
 	}
 
-	private void drawRoads(GraphicsContext gc, double w, double h) {
-		gc.setLineCap(StrokeLineCap.ROUND);
-		gc.setLineJoin(StrokeLineJoin.ROUND);
-		gc.setLineDashes((double[]) null);
-		for (int pass = 0; pass < 2; pass++) {
-			gc.setStroke(pass == 0 ? Palette.ROAD : Palette.ROAD_LINE);
-			gc.setLineWidth(pass == 0 ? 10 : 2);
-			gc.setLineDashes(pass == 0 ? null : new double[] {2, 9});
-			for (FacilityNode[] road : ROADS) {
-				double[][] p = path(road[0], road[1], w, h);
-				gc.beginPath();
-				gc.moveTo(p[0][0], p[0][1]);
-				for (int i = 1; i < p.length; i++) gc.lineTo(p[i][0], p[i][1]);
-				gc.stroke();
-			}
-		}
-		gc.setLineDashes((double[]) null);
-	}
-
-	private static Color accent(FacilityNode n) {
+	/** Material colour of a pipe, or null for a plain grey pipe. */
+	private static Color pipeColour(FacilityNode from, FacilityNode to) {
+		FacilityNode n = from == FacilityNode.SORTING ? to : from;
 		switch (n) {
 		case PLASTIC: case STORAGE_PLASTIC: return Palette.PLASTIC;
 		case PAPER: case STORAGE_PAPER: return Palette.PAPER;
 		case GLASS: case STORAGE_GLASS: return Palette.GLASS;
 		case METAL: case STORAGE_METAL: return Palette.METAL;
 		case REJECT: return Palette.REJECT;
-		case SORTING: return Palette.SORTING;
-		default: return Palette.TEAL;
+		default: return null;
 		}
 	}
 
-	private static String title(FacilityNode n) {
-		switch (n) {
-		case STORAGE_PLASTIC: case STORAGE_PAPER: case STORAGE_GLASS: case STORAGE_METAL: return "STORAGE";
-		default: return n.name();
+	private void drawPipes(GraphicsContext gc) {
+		gc.setLineCap(StrokeLineCap.ROUND);
+		gc.setLineJoin(StrokeLineJoin.ROUND);
+		gc.setLineWidth(4);
+		for (FacilityNode[] pipe : FlowLayout.PIPES) {          // grey base
+			gc.setStroke(Palette.PIPE);
+			strokePath(gc, layout.path(pipe[0], pipe[1]));
+		}
+		gc.setLineWidth(2);
+		for (FacilityNode[] pipe : FlowLayout.PIPES) {          // thin material accent on the routes after sorting
+			Color c = pipeColour(pipe[0], pipe[1]);
+			if (c == null) continue;
+			gc.setStroke(c.deriveColor(0, 1, 1, 0.45));
+			strokePath(gc, layout.path(pipe[0], pipe[1]));
 		}
 	}
 
-	private static String subtitle(FacilityNode n) {
-		switch (n) {
-		case RECEPTION: return "Incoming waste";
-		case WEIGHING: return "Scale and register";
-		case SORTING: return "Separate materials";
-		case PLASTIC: case PAPER: case GLASS: case METAL: return "Processing line";
-		case REJECT: return "Contaminated";
-		case DISPATCH: return "Ready to transport";
-		case STORAGE_PLASTIC: return "Plastic bales";
-		case STORAGE_PAPER: return "Paper bales";
-		case STORAGE_GLASS: return "Glass bales";
-		case STORAGE_METAL: return "Metal bales";
-		default: return "";
-		}
+	private static void strokePath(GraphicsContext gc, double[][] p) {
+		gc.beginPath();
+		gc.moveTo(p[0][0], p[0][1]);
+		for (int i = 1; i < p.length; i++) gc.lineTo(p[i][0], p[i][1]);
+		gc.stroke();
 	}
 
-	private void drawNode(GraphicsContext gc, FacilityNode n, double[] r, FacilitySnapshot snap) {
-		double x = r[0], y = r[1], w = r[2], h = r[3];
-		Color accent = accent(n);
-		StationView st = null;
-		StorageView sg = null;
-		if (snap != null) {
-			int idx = n.ordinal() - 1;
-			if (n.ordinal() >= FacilityNode.STORAGE_PLASTIC.ordinal())
-				sg = snap.storages()[n.ordinal() - FacilityNode.STORAGE_PLASTIC.ordinal()];
-			else if (idx >= 0 && idx < snap.stations().length) st = snap.stations()[idx];
-		}
-		boolean broken = st != null && st.state() == StationState.DOWN;
+	private static String name(FacilityNode n) {
+		String s = n.name().toLowerCase(Locale.ROOT);
+		return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+	}
 
-		// card
-		gc.setFill(Color.rgb(0, 0, 0, 0.08));
-		gc.fillRoundRect(x + 2, y + 3, w, h, 14, 14);
+	private void drawStation(GraphicsContext gc, FacilityNode n, FacilitySnapshot snap) {
+		double[] c = layout.center(n);
+		double r = layout.radius();
+		StationView st = snap == null ? null : snap.stations()[n.ordinal() - 1];
+		Color ring = st == null ? Palette.IDLE : Palette.of(st.state());
+		Color accent = pipeColour(FacilityNode.SORTING, n);
+
+		gc.setFill(Color.rgb(0, 0, 0, 0.06));
+		gc.fillOval(c[0] - r + 1, c[1] - r + 2, 2 * r, 2 * r);
 		gc.setFill(Palette.CARD);
-		gc.fillRoundRect(x, y, w, h, 14, 14);
-		gc.setStroke(broken ? Palette.BAD : Palette.CARD_BORDER);
-		gc.setLineWidth(broken ? 2.5 : 1.2);
-		gc.strokeRoundRect(x, y, w, h, 14, 14);
-		gc.setFill(broken ? Palette.BAD : accent);
-		gc.fillRoundRect(x + 6, y - 1, w - 12, 6, 6, 6);
+		gc.fillOval(c[0] - r, c[1] - r, 2 * r, 2 * r);
+		gc.setStroke(ring);
+		gc.setLineWidth(4);
+		gc.strokeOval(c[0] - r + 2, c[1] - r + 2, 2 * r - 4, 2 * r - 4);
 
 		gc.setTextAlign(TextAlignment.CENTER);
 		gc.setTextBaseline(VPos.CENTER);
-		double fs = Math.max(10, Math.min(15, h * 0.17));
 		gc.setFill(Palette.INK);
-		gc.setFont(Font.font("System", FontWeight.BOLD, fs));
-		gc.fillText(title(n), x + w / 2, y + h * 0.26);
-		if (h >= 66) {
+		gc.setFont(Font.font("System", FontWeight.BOLD, Math.max(12, r * 0.75)));
+		gc.fillText(st == null ? "0" : Integer.toString(st.queueLength()), c[0], c[1]);
+
+		double labelY = c[1] + r + 11;
+		gc.setFont(Font.font("System", FontWeight.BOLD, 13));
+		gc.setFill(accent == null ? Palette.INK : accent.darker());
+		gc.fillText(name(n), c[0], labelY);
+		if (st != null && st.servers() > 1) {
+			gc.setFont(Font.font("System", FontWeight.NORMAL, 11));
 			gc.setFill(Palette.MUTED);
-			gc.setFont(Font.font("System", FontWeight.NORMAL, Math.max(9, fs - 4)));
-			gc.fillText(subtitle(n), x + w / 2, y + h * 0.43);
-		}
-
-
-		if (st != null) {
-			drawStatus(gc, st, x, y, w, h);
-			drawQueue(gc, st, x, y, w, h);
-		} else if (sg != null) {
-			drawStorage(gc, sg, x, y, w, h);
+			gc.fillText(st.busy() + "/" + st.servers() + " busy", c[0], labelY + 14);
 		}
 	}
 
-	private void drawStatus(GraphicsContext gc, StationView st, double x, double y, double w, double h) {
-		Color c;
-		switch (st.state()) {
-		case PROCESSING: c = Palette.OK; break;
-		case BLOCKED: c = Palette.WARN; break;
-		case DOWN: c = Palette.BAD; break;
-		default: c = Palette.MUTED;
+	private void drawTank(GraphicsContext gc, FacilityNode n, FacilitySnapshot snap) {
+		double[] c = layout.center(n);
+		double[] s = layout.tankSize();
+		double x = c[0] - s[0] / 2, y = c[1] - s[1] / 2;
+		int m = n.ordinal() - FacilityNode.STORAGE_PLASTIC.ordinal();
+		double ratio = snap == null ? 0 : Math.max(0, Math.min(1, snap.storages()[m].fillRatio()));
+
+		gc.setFill(Palette.BACKGROUND);
+		gc.fillRoundRect(x, y, s[0], s[1], 6, 6);
+		if (ratio > 0) {
+			double fh = s[1] * ratio;
+			gc.setFill(Palette.of(m));
+			gc.fillRoundRect(x, y + s[1] - fh, s[0], fh, 6, 6);
 		}
-		String text = st.state().getLabel() + (st.servers() > 1 ? "  " + st.busy() + "/" + st.servers() : "");
-		Font font = Font.font("System", FontWeight.BOLD, Math.max(9, Math.min(12, h * 0.14)));
-		Text probe = new Text(text);
-		probe.setFont(font);
-		double tw = probe.getLayoutBounds().getWidth();
-		double cy = y + h * 0.62;
-		double startX = x + (w - (tw + 14)) / 2;
-		gc.setFill(c);
-		gc.fillOval(startX, cy - 4, 8, 8);
-		gc.setTextAlign(TextAlignment.LEFT);
-		gc.setFont(font);
-		gc.fillText(text, startX + 14, cy);
+		gc.setStroke(ratio >= 0.9 ? Palette.WARN : Palette.MUTED);
+		gc.setLineWidth(ratio >= 0.9 ? 2.5 : 1.2);
+		gc.strokeRoundRect(x, y, s[0], s[1], 6, 6);
+
 		gc.setTextAlign(TextAlignment.CENTER);
-	}
-
-	private void drawQueue(GraphicsContext gc, StationView st, double x, double y, double w, double h) {
-		double cy = y + h * 0.84;
-		int shown = st.queuedTypes().length;
-		double step = Math.min(12, (w - 28) / 10.0);
-		double start = x + 10;
+		gc.setTextBaseline(VPos.CENTER);
 		gc.setFill(Palette.MUTED);
-		gc.setTextAlign(TextAlignment.LEFT);
-		gc.setFont(Font.font("System", FontWeight.NORMAL, 9));
-		if (shown == 0) {
-			gc.fillText("no queue", start, cy);
-		} else {
-			for (int i = 0; i < shown; i++) {
-				gc.setFill(Palette.of(st.queuedTypes()[i]));
-				gc.fillOval(start + i * step, cy - 4.5, 9, 9);
-			}
-			int extra = st.queueLength() - shown;
-			if (extra > 0) {
-				gc.setFill(Palette.INK);
-				gc.setFont(Font.font("System", FontWeight.BOLD, 10));
-				gc.fillText("+" + extra, start + shown * step + 2, cy);
-			}
-		}
-		gc.setTextAlign(TextAlignment.CENTER);
+		gc.setFont(Font.font("System", FontWeight.BOLD, 11));
+		gc.fillText(String.format(Locale.US, "%.0f %%", ratio * 100), c[0], y + s[1] + 10);
 	}
 
-	private void drawStorage(GraphicsContext gc, StorageView sg, double x, double y, double w, double h) {
-		double barX = x + 10, barW = w - 20, barH = Math.max(8, h * 0.13), barY = y + h * 0.58;
-		double ratio = Math.max(0, Math.min(1, sg.fillRatio()));
-		gc.setFill(Color.web("#e3e9ef"));
-		gc.fillRoundRect(barX, barY, barW, barH, barH, barH);
-		Color fill = ratio > 0.9 ? Palette.BAD : ratio > 0.7 ? Palette.WARN : Palette.OK;
-		gc.setFill(fill);
-		if (ratio > 0) gc.fillRoundRect(barX, barY, Math.max(barH, barW * ratio), barH, barH, barH);
-		gc.setFill(Palette.INK);
-		gc.setFont(Font.font("System", FontWeight.BOLD, Math.max(9, Math.min(11, h * 0.13))));
-		gc.setTextAlign(TextAlignment.CENTER);
-		gc.fillText(String.format(Locale.US, "%.0f%%   %.1f / %.0f t", ratio * 100, sg.level() / 1000, sg.capacity() / 1000),
-				x + w / 2, y + h * 0.86);
-	}
-
-	private void drawTruck(GraphicsContext gc, double x, double y, Color c) {
-		gc.setFill(c);
-		gc.fillRoundRect(x, y, 15, 10, 2, 2);          // load box
-		gc.fillRoundRect(x + 16, y + 3, 8, 7, 2, 2);   // cab
-		gc.setFill(Palette.INK);
-		gc.fillOval(x + 3, y + 8, 5, 5);
-		gc.fillOval(x + 16, y + 8, 5, 5);
-	}
-
-	private void drawMarkers(GraphicsContext gc, long now, double w, double h) {
+	private void drawMarkers(GraphicsContext gc, long now) {
 		double durNs = travelMs * 1e6;
 		Iterator<Marker> it = markers.iterator();
-		gc.setTextAlign(TextAlignment.CENTER);
-		gc.setTextBaseline(VPos.CENTER);
-		gc.setFont(Font.font("System", FontWeight.BOLD, 10));
+		gc.setLineWidth(1.5);
+		gc.setStroke(Color.WHITE);
 		while (it.hasNext()) {
 			Marker mk = it.next();
 			double p = (now - mk.startNanos) / durNs;
 			if (p >= 1) { it.remove(); continue; }
-			double[] pos = pointAt(path(mk.move.from(), mk.move.to(), w, h), Math.max(0, p));
+			double[] pos = FlowLayout.pointAt(layout.path(mk.move.from(), mk.move.to()), p);
 			gc.setFill(Palette.of(mk.move.type()));
-			gc.fillOval(pos[0] - 9.5, pos[1] - 9.5, 19, 19);
-			gc.setStroke(Color.WHITE);
-			gc.setLineWidth(1.5);
-			gc.strokeOval(pos[0] - 9.5, pos[1] - 9.5, 19, 19);
-			gc.setFill(Color.WHITE);
-			gc.fillText(String.valueOf(mk.move.type().getSymbol()), pos[0], pos[1] + 0.5);
-		}
-	}
-
-	private void drawLegend(GraphicsContext gc, double w, double h) {
-		double x = 0.02 * w, y = 0.66 * h;
-		gc.setTextBaseline(VPos.CENTER);
-		gc.setTextAlign(TextAlignment.LEFT);
-		gc.setFont(Font.font("System", FontWeight.NORMAL, 12));
-		WasteType[] types = WasteType.values();
-		for (int i = 0; i < types.length; i++) {
-			double cx = x + (i % 3) * 112, cy = y + (i / 3) * 24;
-			gc.setFill(Palette.of(types[i]));
-			gc.fillOval(cx, cy - 7, 14, 14);
-			gc.setFill(Palette.INK);
-			gc.fillText(types[i].getLabel(), cx + 20, cy);
-		}
-		gc.setFill(Palette.MUTED);
-		gc.setFont(Font.font("System", FontWeight.NORMAL, 11));
-		gc.fillText("Tip: click Sorting or a processing line to break it down or repair it.", x, y + 62);
-	}
-
-	private void drawProgress(GraphicsContext gc, double w, double h, FacilitySnapshot snap) {
-		if (snap == null) {
-			gc.setTextAlign(TextAlignment.CENTER);
-			gc.setTextBaseline(VPos.CENTER);
-			gc.setFill(Palette.MUTED);
-			gc.setFont(Font.font("System", FontWeight.BOLD, 16));
-			gc.fillText("Press Start to run the simulation", 0.215 * w, 0.20 * h);
+			gc.fillOval(pos[0] - DOT_RADIUS, pos[1] - DOT_RADIUS, 2 * DOT_RADIUS, 2 * DOT_RADIUS);
+			gc.strokeOval(pos[0] - DOT_RADIUS, pos[1] - DOT_RADIUS, 2 * DOT_RADIUS, 2 * DOT_RADIUS);
 		}
 	}
 }

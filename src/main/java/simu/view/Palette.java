@@ -29,13 +29,6 @@ public final class Palette {
 	public static final Color WARN = Color.web("#ea8a00");
 	public static final Color BAD = Color.web("#d64545");
 
-	// used only by the old facility drawing; removed when FacilityView is redrawn
-	@Deprecated public static final Color TEAL = Color.web("#3f86a8");
-	@Deprecated public static final Color SORTING = Color.web("#6b7785");
-	@Deprecated public static final Color ROAD = Color.web("#4b5864");
-	@Deprecated public static final Color ROAD_LINE = Color.web("#a9b6c2");
-	@Deprecated public static final Color CARD_BORDER = Color.web("#c9d4de");
-
 	public static Color of(WasteType t) {
 		switch (t) {
 		case PLASTIC: return PLASTIC;
