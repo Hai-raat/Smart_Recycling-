@@ -109,18 +109,31 @@ public class MyEngine extends Engine {
 	public boolean step() {
 		prepare();
 		if (finished) return false;
-		double next = eventList.getNextEventTime();
-		if (next > duration) {
+		double next = nextEventTime();
+		if (next > duration) {                                      // also true for an empty event list
 			clock.setClock(duration);
 			finished = true;
 			return false;
 		}
 		clock.setClock(next);                                       // A phase
-		while (eventList.getNextEventTime() == clock.getClock())    // B phase
+		while (nextEventTime() == clock.getClock())                 // B phase
 			runEvent(eventList.remove());
 		tryCEvents();                                               // C phase
 		sampleTimeSeries();
 		return true;
+	}
+
+	/**
+	 * Time of the next event, or positive infinity if the event list is empty.
+	 * The supplied {@link EventList} throws a NullPointerException when it is empty and has no
+	 * isEmpty() method; the framework is kept unchanged, so the empty case is caught here.
+	 */
+	private double nextEventTime() {
+		try {
+			return eventList.getNextEventTime();
+		} catch (NullPointerException empty) {
+			return Double.POSITIVE_INFINITY;
+		}
 	}
 
 	/** Run the whole simulation without pausing and compute the results. */

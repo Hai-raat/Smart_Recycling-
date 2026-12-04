@@ -20,6 +20,18 @@ class MyEngineTest {
 	}
 
 	@Test
+	void stepWithEmptyEventListEndsTheRunInsteadOfCrashing() {
+		Trace.setTraceLevel(Trace.Level.ERR);
+		SimulationConfig c = seeded(3);
+		MyEngine e = new MyEngine(c) {
+			@Override protected void initialize() { /* schedule nothing: the event list stays empty */ }
+		};
+		assertFalse(e.step());
+		assertTrue(e.isFinished());
+		assertEquals(c.getDuration(), e.getTime(), 1e-9);
+	}
+
+	@Test
 	void massBalanceHolds() {
 		SimulationResults r = run(seeded(42));
 		assertTrue(r.batchesReceived > 0);
