@@ -5,7 +5,7 @@ metal and contaminated waste arrive, are weighed and sorted, follow their own pr
 storage area with limited capacity, and leave by truck. You can change the settings, watch the facility
 animate, influence the run while it is going, and compare scenarios to find the bottleneck.
 
-![Facility animation](docs/images/facility_broken_blocked.png)
+![Facility animation](docs/images/facility_running.png)
 
 ## Run it
 
@@ -34,11 +34,11 @@ A full storage blocks the processing line that feeds it, so a delay in one place
 |---|-------------|-----------------|
 | 1 | At least 4 service points, not a straight line, several paths | 9 service points; Sorting splits into 5 routes (4 materials + reject) that merge again at Dispatch |
 | 2 | Distributions or their parameters can be changed | Arrival interval and every station's processing time: choose Normal, Exponential, Uniform, Erlang or Log-normal and edit mean and spread (`DistributionSpec`). Also material mix, batch size, capacities, seed |
-| 3 | JavaFX GUI for inputs and outputs | `SettingsPanel` (inputs), `FacilityView`, `ResultsPanel`, `HistoryPanel` (outputs) |
-| 4 | Run is visualised / animated | `FacilityView`: canvas animation of batch markers moving along roads, station states, queues and storage levels |
+| 3 | JavaFX GUI for inputs and outputs | `SettingsPanel` (inputs: short column + "More settings"), `FacilityView` and `ResultsPanel` with its "Past runs" section `HistoryPanel` (outputs); two tabs, Facility and Results |
+| 4 | Run is visualised / animated | `FacilityView` + `FlowLayout`: "calm flow" canvas animation. Stations are circles with the queue length inside and a ring colour for the state; coloured batch dots glide along the pipes; storage tanks fill up |
 | 5 | External data repository | Scenarios stored as `data/scenarios/*.properties`; every finished run appended to `data/run_history.csv`; results export to CSV (`persistence` package, behind the `ScenarioRepository` and `RunHistory` interfaces) |
 | 6 | Autonomous, but can be influenced while running | Pause / resume, single step, speed slider (0.25x to Max), click a machine to break it down or repair it (`SimulationRunner`) |
-| 7 | Suitable for general use | Large sans-serif text, simple colours, tooltips and hints on every input, Help dialog, readable error messages, example scenarios |
+| 7 | Suitable for general use | Only 5 everyday settings on screen (the rest under "More settings"), legend above the animation, large sans-serif text, one calm colour scheme, tooltips, Help dialog, readable error messages, example scenarios |
 
 Extra variability: random breakdowns and repairs, random batch sizes and material mix, optional fixed
 random seed for repeatable runs, blocking when storage is full.
@@ -64,7 +64,7 @@ random seed for repeatable runs, blocking when storage is full.
       simu/model           the facility: MyEngine, ServicePoint, Storage, Customer, SimulationConfig, ...
       simu/persistence     scenario and run-history repositories, CSV export
       simu/controller      SimulatorController, SimulationRunner, ISimulatorUI
-      simu/view            JavaFX: SimulatorGUI, SettingsPanel, FacilityView, ResultsPanel, HistoryPanel
+      simu/view            JavaFX: SimulatorGUI, SettingsPanel, FacilityView (+ FlowLayout geometry), ResultsPanel, HistoryPanel, Palette
       simu/textui          console version
     src/main/resources     style.css
     src/test/java          JUnit tests

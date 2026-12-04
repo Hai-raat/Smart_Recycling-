@@ -55,9 +55,21 @@ a queue of moves; an `AnimationTimer` on the JavaFX thread draws them, so the si
 
 ## View (package `simu.view`)
 
-`SimulatorGUI` (BorderPane: header and controls on top, `SettingsPanel` on the left, `TabPane` in the middle, status bar below).
-`FacilityView` draws the facility on a `Canvas`: roads, station cards, queue dots, storage bars and moving batch markers.
-Clicking a machine reports its number to the controller. Styling is in `style.css`.
+`SimulatorGUI` is a `BorderPane` with these parts:
+* one header row: title, run controls, speed, clock, Help;
+* `SettingsPanel` on the left: 5 everyday inputs plus a collapsed "More settings" `TitledPane`;
+* a `TabPane` with **Facility** and **Results** in the middle;
+* a status bar at the bottom.
+
+| Class | Role |
+|-------|------|
+| `FacilityView` | "calm flow" animation on a `Canvas`. It draws pipes, stations as circles (queue length inside, ring colour = state), storage tanks and batch dots moving along the pipes. It has a legend row above the drawing and 4 number tiles below. Clicking Sorting or a material line reports its station number to the controller |
+| `FlowLayout` | pure geometry with no JavaFX types: node positions as fractions of the canvas size, axis-aligned routes between nodes, the point at a fraction of a route, and hit-testing. Unit tested in `FlowLayoutTest` |
+| `SettingsPanel` | converts between the input fields and a `SimulationConfig` |
+| `ResultsPanel` | summary cards, two charts, station and storage tables, the "Past runs" section (`HistoryPanel`) and CSV export |
+| `Palette` | colours for materials and station states, shared by the animation and the legend |
+
+Styling is in `style.css`.
 
 ## Persistence (package `simu.persistence`)
 

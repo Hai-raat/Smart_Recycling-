@@ -1,18 +1,18 @@
 # Requirements traceability
 
-Status key: **Done** = implemented and checked; **Redo** = works today but is being changed by the redesign.
+Status key: **Done** = implemented and checked. (After the redesign no item is still open.)
 
 ## Course requirements (simulator)
 
 | # | Requirement | Implementation | Evidence | Status |
 |---|-------------|----------------|----------|--------|
 | 1 | At least 4 service points, not a straight line, several paths | 9 service points; Sorting branches into Plastic, Paper, Glass, Metal and Reject; the 4 material lines join again at Dispatch (`MyEngine.runEvent`) | `MyEngineTest.contaminatedWasteIsRejectedAndRecyclableIsNot`, `massBalanceHolds` | Done |
-| 2 | Distributions or their parameters can be changed | `DistributionSpec` (5 kinds, mean, spread) for arrivals and each station; material mix, batch size, capacities, seed (`SimulationConfig`) | `DistributionSpecTest` (4 tests), `MyEngineTest.moreWasteMeansMoreReceived` | Done (input UI: Redo) |
-| 3 | JavaFX GUI for inputs and outputs | `simu.view` package | Manual launch 2026-12-04 | Redo |
-| 4 | Run is visualised / animated | `FacilityView` canvas + `AnimationTimer`, batch markers from `Move` records | Manual launch, screenshots in `docs/images` | Redo |
+| 2 | Distributions or their parameters can be changed | `DistributionSpec` (5 kinds, mean, spread) for arrivals and each station; material mix, batch size, capacities, seed (`SimulationConfig`) | `DistributionSpecTest` (4 tests), `MyEngineTest.moreWasteMeansMoreReceived` | Done |
+| 3 | JavaFX GUI for inputs and outputs | `simu.view`: `SettingsPanel` (short column + More settings), `FacilityView`, `ResultsPanel` (+ Past runs); 2 tabs | GUI sessions in `docs/Testing.md` (2026-12-04) | Done |
+| 4 | Run is visualised / animated | `FacilityView` calm-flow canvas + `AnimationTimer`; geometry in `FlowLayout`; batch dots from `Move` records | `FlowLayoutTest` (5 tests), GUI sessions, `docs/images/facility_running.png` | Done |
 | 5 | External data repository | `FileScenarioRepository` (scenarios), `CsvRunHistory` (history), `ResultsCsv` (export) | `PersistenceTest` (7 tests) | Done |
-| 6 | Runs autonomously, can be influenced while running | `SimulationRunner`: pause, resume, step, speed, break/repair a machine | `SimulationRunnerTest` (4 tests) | Done (controls UI: Redo) |
-| 7 | Suitable for general use | Readable fonts, colours, hints, validation messages, example scenarios | Manual review | Redo (simplify) |
+| 6 | Runs autonomously, can be influenced while running | `SimulationRunner`: pause, resume, step, speed, break/repair a machine | `SimulationRunnerTest` (4 tests) | Done |
+| 7 | Suitable for general use | 5 everyday inputs on screen, rest under More settings; legend; readable fonts; one calm colour scheme; tooltips, Help, validation messages, example scenarios | GUI sessions incl. minimum window size | Done |
 
 ## Definition-document promises (report chapters 1 to 4)
 

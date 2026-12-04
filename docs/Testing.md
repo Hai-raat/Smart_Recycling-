@@ -4,16 +4,30 @@
 
 | Test class | What it checks |
 |------------|----------------|
-| `MyEngineTest` | mass balance (received = dispatched + rejected + remaining); same seed gives the same run; stepping gives the same result as running in one go; run ends exactly at the duration; utilization, blocked and broken shares stay between 0 and 100 %; a full storage blocks processing but never overflows; breakdowns create downtime and no breakdowns create none; more waste arrives with a shorter arrival interval; contaminated waste is rejected and clean waste is not; snapshots report moves and then clear them; a manually broken machine takes no new work and restarts after repair; storage level never goes negative; invalid input is rejected |
+| `MyEngineTest` | mass balance (received = dispatched + rejected + remaining); same seed gives the same run; stepping gives the same result as running in one go; run ends exactly at the duration; utilization, blocked and broken shares stay between 0 and 100 %; a full storage blocks processing but never overflows; breakdowns create downtime and no breakdowns create none; more waste arrives with a shorter arrival interval; contaminated waste is rejected and clean waste is not; snapshots report moves and then clear them; a manually broken machine takes no new work and restarts after repair; storage level never goes negative; invalid input is rejected; an empty event list ends the run instead of crashing |
 | `DistributionSpecTest` | each distribution kind produces the requested mean; sampled times are always positive; invalid parameters are rejected with a message |
 | `PersistenceTest` | a scenario survives save and load; listing and deleting; unsafe file names; example scenarios are valid and installed once; run history append, reload and clear; CSV export |
 | `SimulationRunnerTest` | a run at maximum speed finishes and delivers results; pause really stops time; step advances exactly one event; speed can be changed while running; a machine broken during a run shows in the snapshot |
+| `FlowLayoutTest` | every route of the animation starts and ends at the right station; all route segments are horizontal or vertical; the position along a route is clamped to its ends; clicking a station finds it and empty space finds nothing; the layout scales from 120 x 80 to 3000 x 600 pixels |
+| `PaletteTest` | each station state has its colour (working green, idle grey, waiting orange, broken red); the brand colour converts to CSS correctly |
 
 ## GUI checks
 
-The complete GUI was started on a virtual display and driven through a full session: start, run at 2x, pause, step, resume,
-raise speed to Max, finish, open Results and History; load a saved scenario; click a processing line to break it.
-Screenshots from these runs are in `docs/images`.
+After the "calm flow" redesign (2026-12-04), a small test driver (not part of the project) ran the real GUI. It pressed
+the buttons and saved screenshots. These sessions were checked:
+
+| Session | Result |
+|---------|--------|
+| Default run at 2x; Pause, Step, Reset | dots move, ring colours and queue numbers change; after Reset the drawing, tanks and numbers are empty |
+| Plastic clicked during a run | ring turns red and its queue grows; a second click repairs it |
+| "Rush hour with extra machines" | stations with 2 machines show "n/2 busy" |
+| "Small storage, slow trucks" loaded while "More settings" was closed | the hidden values are used: Dispatch is the bottleneck (93-94 % busy), storages fill and lines turn orange |
+| Speed set to Max | the window stays responsive and the run finishes |
+| Window at the minimum size (1000 x 660) | header, drawing and numbers all fit |
+| Results tab after a run | cards, both charts, station table, past runs and the export button appear |
+
+The Help dialog and the CSV file chooser were not opened by the driver. CSV export is covered by
+`PersistenceTest.resultsExportWritesAFile`. Screenshots from these sessions are in `docs/images`.
 
 ## Simulation tests carried out (for report chapter 5)
 
