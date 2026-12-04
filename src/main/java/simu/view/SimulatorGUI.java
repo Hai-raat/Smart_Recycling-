@@ -40,8 +40,8 @@ public class SimulatorGUI extends Application implements ISimulatorUI {
 	private SimulatorController controller;
 	private final SettingsPanel settings = new SettingsPanel();
 	private final FacilityView facility = new FacilityView();
-	private final ResultsPanel results = new ResultsPanel();
 	private final HistoryPanel history = new HistoryPanel();
+	private final ResultsPanel results = new ResultsPanel(history);
 	private final TabPane tabs = new TabPane();
 	private Tab facilityTab, resultsTab;
 
@@ -71,7 +71,7 @@ public class SimulatorGUI extends Application implements ISimulatorUI {
 
 		wire(stage);
 
-		Scene scene = new Scene(root, 1400, 860);
+		Scene scene = new Scene(root, 1280, 800);
 		var css = getClass().getResource("/style.css");
 		if (css != null) scene.getStylesheets().add(css.toExternalForm());
 		scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
@@ -84,8 +84,8 @@ public class SimulatorGUI extends Application implements ISimulatorUI {
 		});
 
 		stage.setTitle("Smart Recycling Facility Simulator");
-		stage.setMinWidth(1100);
-		stage.setMinHeight(700);
+		stage.setMinWidth(1000);
+		stage.setMinHeight(660);
 		stage.setScene(scene);
 		stage.setOnCloseRequest(e -> { controller.reset(); facility.stop(); });
 		stage.show();
@@ -97,14 +97,15 @@ public class SimulatorGUI extends Application implements ISimulatorUI {
 
 	// ---------------------------------------------------------------- building the window
 
-	private VBox buildHeader() {
-		Label title = new Label("Smart Recycling Facility Simulator");
+	private HBox buildHeader() {
+		Label title = new Label("♻ Smart Recycling");
 		title.getStyleClass().add("app-title");
-		Label sub = new Label("See how waste flows through a recycling facility, find the bottleneck and try changes.");
-		sub.getStyleClass().add("app-subtitle");
-		VBox titles = new VBox(2, title, sub);
+		title.setTooltip(new Tooltip("Smart Recycling Facility Simulator: see how waste flows through a facility and find the bottleneck"));
+		title.setMinWidth(Region.USE_PREF_SIZE);
 
 		startButton.getStyleClass().add("primary");
+		for (Button b : new Button[] {startButton, pauseButton, stepButton, resetButton, helpButton})
+			b.setMinWidth(Region.USE_PREF_SIZE);          // never shorten a button text to "..."
 		startButton.setTooltip(new Tooltip("Start a new simulation run with the current settings"));
 		pauseButton.setTooltip(new Tooltip("Pause or resume the run (Space bar)"));
 		stepButton.setTooltip(new Tooltip("Go forward to the next event, one at a time"));
@@ -114,37 +115,34 @@ public class SimulatorGUI extends Application implements ISimulatorUI {
 		speedSlider.setMinorTickCount(0);
 		speedSlider.setSnapToTicks(true);
 		speedSlider.setShowTickMarks(true);
-		speedSlider.setPrefWidth(190);
+		speedSlider.setPrefWidth(130);
 		speedSlider.setTooltip(new Tooltip("How fast the simulation is shown. Max = as fast as possible."));
 		Label speedTitle = new Label("Speed");
 		speedLabel.setMinWidth(40);
 		speedLabel.setStyle("-fx-font-weight: bold;");
 
-		progress.setPrefWidth(200);
+		progress.setPrefWidth(130);
 		clockLabel.setStyle("-fx-font-weight: bold;");
-		clockLabel.setMinWidth(210);
+		clockLabel.setMinWidth(Region.USE_PREF_SIZE);
+		speedTitle.setMinWidth(Region.USE_PREF_SIZE);
 
 		Region spacer = new Region();
 		HBox.setHgrow(spacer, Priority.ALWAYS);
-		HBox bar = new HBox(10, startButton, pauseButton, stepButton, resetButton,
+		HBox bar = new HBox(10, title, new Separator(javafx.geometry.Orientation.VERTICAL),
+				startButton, pauseButton, stepButton, resetButton,
 				new Separator(javafx.geometry.Orientation.VERTICAL), speedTitle, speedSlider, speedLabel,
 				new Separator(javafx.geometry.Orientation.VERTICAL), clockLabel, progress, spacer, helpButton);
 		bar.setAlignment(Pos.CENTER_LEFT);
-		bar.setPadding(new Insets(8, 12, 8, 12));
-		bar.getStyleClass().add("toolbar");
-
-		VBox header = new VBox(titles, bar);
-		titles.setPadding(new Insets(10, 14, 6, 14));
-		header.getStyleClass().add("header");
-		return header;
+		bar.setPadding(new Insets(10, 14, 10, 14));
+		bar.getStyleClass().add("header");
+		return bar;
 	}
 
 	private TabPane buildTabs() {
 		facilityTab = new Tab("Facility", facility);
 		resultsTab = new Tab("Results", results);
-		Tab historyTab = new Tab("History", history);
-		for (Tab t : new Tab[] {facilityTab, resultsTab, historyTab}) t.setClosable(false);
-		tabs.getTabs().addAll(facilityTab, resultsTab, historyTab);
+		for (Tab t : new Tab[] {facilityTab, resultsTab}) t.setClosable(false);
+		tabs.getTabs().addAll(facilityTab, resultsTab);
 		facility.setPadding(new Insets(10));
 		resultsTab.setOnSelectionChanged(e -> { if (resultsTab.isSelected()) resultsTab.setText("Results"); });
 		return tabs;
@@ -230,15 +228,17 @@ public class SimulatorGUI extends Application implements ISimulatorUI {
 		a.setTitle("How to use the simulator");
 		a.setHeaderText("Smart Recycling Facility Simulator");
 		TextArea t = new TextArea(
-				"1. Pick a scenario on the left (or change any setting) and press Start.\n\n"
-				+ "2. Watch the Facility tab: coloured dots are batches of waste (P plastic, A paper, G glass, M metal, X contaminated). "
-				+ "Dots in a station's queue row are waiting. A green status means it is working, orange means it is blocked "
-				+ "because storage is full, red means broken.\n\n"
-				+ "3. While it runs you can: pause / resume (Space), step to the next event, change the speed, "
-				+ "or click Sorting / a processing line to break it down or repair it.\n\n"
-				+ "4. When the run ends, open the Results tab. Red rows are the bottlenecks. "
-				+ "Export the numbers as CSV if you like.\n\n"
-				+ "5. Save your settings as a scenario, run another one, and compare both in the History tab.\n\n"
+				"1. Press Start. The default settings work, or pick a scenario on the left and press Load.\n\n"
+				+ "2. Watch the Facility tab. Each circle is a station and the number inside is how many batches are "
+				+ "waiting there. The ring shows what it is doing: green working, grey idle, orange waiting because its "
+				+ "storage is full, red broken. Coloured dots are batches of waste moving between stations "
+				+ "(blue plastic, yellow paper, green glass, grey metal, red contaminated). The small tanks show how full each storage is.\n\n"
+				+ "3. While it runs you can pause / resume (Space bar), step one event at a time, change the speed, "
+				+ "or click Sorting or a material line to break it down or repair it.\n\n"
+				+ "4. When the run ends, open the Results tab: summary, charts, a table per station (red rows are the "
+				+ "bottlenecks), all past runs for comparison, and Export to CSV.\n\n"
+				+ "5. Change settings on the left. The most used ones are always visible; open \"More settings\" for the "
+				+ "stations, material mix, storage sizes and breakdowns. Save as... keeps them as a scenario.\n\n"
 				+ "Tip: set the random seed to a number other than 0 to repeat exactly the same run.");
 		t.setWrapText(true);
 		t.setEditable(false);

@@ -11,7 +11,7 @@ import simu.model.*;
 import java.util.Locale;
 import java.util.function.Function;
 
-/** Output panel: result tiles, station and storage tables, utilization chart and a live queue chart. */
+/** Results page: summary cards, two charts, station and storage tables, past runs and CSV export. */
 public class ResultsPanel extends ScrollPane {
 	private static final double LIVE_SAMPLE_EVERY_MIN = 4;
 	private static final int MAX_LIVE_POINTS = 400;
@@ -28,7 +28,7 @@ public class ResultsPanel extends ScrollPane {
 	private double lastSample = -1e9;
 	private final Button exportButton = new Button("Export results (CSV)");
 
-	public ResultsPanel() {
+	public ResultsPanel(HistoryPanel history) {
 		placeholder.getStyleClass().add("hint");
 
 		CategoryAxis cx = new CategoryAxis();
@@ -81,7 +81,7 @@ public class ResultsPanel extends ScrollPane {
 		note.setWrapText(true);
 
 		exportButton.setDisable(true);
-		VBox box = new VBox(12, placeholder, tiles, charts, h1, stationTable, note, h2, storageTable, exportButton);
+		VBox box = new VBox(12, placeholder, tiles, charts, h1, stationTable, note, h2, storageTable, history, exportButton);
 		box.setPadding(new Insets(12));
 		setContent(box);
 		setFitToWidth(true);
@@ -108,15 +108,12 @@ public class ResultsPanel extends ScrollPane {
 		TableColumn<StationResult, String> name = col("Station", StationResult::getName);
 		name.setStyle("-fx-alignment: CENTER-LEFT;");
 		stationTable.getColumns().add(name);
-		stationTable.getColumns().add(col("Capacity", s -> Integer.toString(s.getServers())));
 		stationTable.getColumns().add(col("Served", s -> Integer.toString(s.getServed())));
 		stationTable.getColumns().add(col("Utilization", s -> pct(s.getUtilization())));
-		stationTable.getColumns().add(col("Wait (min)", s -> f1(s.getMeanWait())));
-		stationTable.getColumns().add(col("Avg queue", s -> f2(s.getMeanQueueLength())));
+		stationTable.getColumns().add(col("Mean wait (min)", s -> f1(s.getMeanWait())));
 		stationTable.getColumns().add(col("Max queue", s -> Integer.toString(s.getMaxQueue())));
 		stationTable.getColumns().add(col("Blocked", s -> pct(s.getBlockedShare())));
 		stationTable.getColumns().add(col("Broken", s -> pct(s.getDownShare())));
-		stationTable.getColumns().add(col("Left at end", s -> Integer.toString(s.getRemaining())));
 	}
 
 	private void buildStorageTable() {
@@ -193,12 +190,10 @@ public class ResultsPanel extends ScrollPane {
 		placeholder.setManaged(false);
 		tiles.getChildren().setAll(
 				tile("RECEIVED", f1(r.receivedKg / 1000) + " t", r.batchesReceived + " batches"),
-				tile("DISPATCHED", f1(r.dispatchedKg / 1000) + " t", r.batchesDispatched + " batches"),
+				tile("RECOVERED", f1(r.dispatchedKg / 1000) + " t", r.batchesDispatched + " batches"),
 				tile("REJECTED", f1(r.rejectedKg / 1000) + " t", r.batchesRejected + " batches"),
-				tile("STILL IN FACILITY", f1(r.remainingKg / 1000) + " t", r.batchesRemaining + " batches"),
-				tile("RECOVERY RATE", pct(r.recoveryRate), "of received waste"),
+				tile("RECOVERY RATE", pct(r.recoveryRate), "recovered / received"),
 				tile("TIME IN SYSTEM", f1(r.meanTimeInSystem) + " min", "finished batches"),
-				tile("THROUGHPUT", f1(r.throughputKgPerMin) + " kg/min", "dispatched"),
 				tile("BOTTLENECK", r.getBottleneck() == null ? "-" : r.getBottleneck().getName(),
 						r.getBottleneck() == null ? null : pct(r.getBottleneck().getUtilization()) + " busy"));
 		tiles.setVisible(true);

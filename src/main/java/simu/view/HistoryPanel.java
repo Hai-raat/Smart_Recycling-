@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 
-/** Table of all earlier runs (read from the run-history file) for comparing scenarios. */
+/** "Past runs" section of the results page: every finished run (read from the run-history file), for comparing scenarios. */
 public class HistoryPanel extends VBox {
 	private final TableView<RunRecord> table = new TableView<>();
 	private final Button clearButton = new Button("Clear history");
@@ -29,13 +29,15 @@ public class HistoryPanel extends VBox {
 		add("Mean time in system (min)", r -> String.format(Locale.US, "%.1f", r.meanTimeInSystem()), true);
 		add("Bottleneck", r -> r.bottleneck() + " (" + Math.round(r.bottleneckUtilization() * 100) + " %)", false);
 
-		Label note = new Label("Each finished run is saved in data/run_history.csv, so you can compare different scenarios here or in a spreadsheet.");
+		Label title = new Label("Past runs");
+		title.getStyleClass().add("section-title");
+		Label note = new Label("Every finished run is saved in data/run_history.csv, so you can compare scenarios here or in a spreadsheet.");
 		note.getStyleClass().add("hint");
 		note.setWrapText(true);
-		VBox.setVgrow(table, Priority.ALWAYS);
-		setSpacing(10);
-		setPadding(new Insets(12));
-		getChildren().addAll(note, table, clearButton);
+		table.setPrefHeight(220);
+		setSpacing(8);
+		setPadding(new Insets(8, 0, 0, 0));
+		getChildren().addAll(title, note, table, clearButton);
 	}
 
 	private void add(String title, Function<RunRecord, String> f, boolean right) {

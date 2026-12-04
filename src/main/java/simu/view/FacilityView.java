@@ -242,7 +242,7 @@ public class FacilityView extends BorderPane {
 			gc.setTextAlign(TextAlignment.LEFT);
 			gc.setTextBaseline(VPos.CENTER);
 			gc.setFill(Palette.MUTED);
-			gc.setFont(Font.font("System", FontWeight.BOLD, 16));
+			gc.setFont(Font.font("System", FontWeight.BOLD, 14));
 			gc.fillText("Press Start to run the simulation", 0.03 * w, Math.max(110, 0.30 * h));
 		}
 	}
