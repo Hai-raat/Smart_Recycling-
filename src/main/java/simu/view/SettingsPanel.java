@@ -74,14 +74,20 @@ public class SettingsPanel extends ScrollPane {
 	private Consumer<String> onLoad = n -> { }, onDelete = n -> { };
 
 	public SettingsPanel() {
-		content.setPadding(new Insets(10));
-		content.getChildren().addAll(scenarioPane(), generalPane(), arrivalPane(), mixPane(), stationPane(),
-				storagePane(), breakdownPane());
+		content.setPadding(new Insets(14, 14, 14, 14));
+		content.getChildren().addAll(
+				scenarioBlock(),
+				new Separator(),
+				heading("Batch arrives every (min)"), arrivalRow(),
+				heading("Batch size (kg)"), batchRow(),
+				labelled("Run length (min)", duration, "Simulated time. 480 min = one 8-hour shift."),
+				labelled("Random seed", seed, "0 = a new random run each time. Any other number repeats the same run."),
+				moreSettings());
 		setContent(content);
 		setFitToWidth(true);
 		setHbarPolicy(ScrollBarPolicy.NEVER);
-		setPrefWidth(430);
-		setMinWidth(380);
+		setPrefWidth(400);
+		setMinWidth(370);
 		getStyleClass().add("settings");
 	}
 
@@ -94,19 +100,10 @@ public class SettingsPanel extends ScrollPane {
 		return t;
 	}
 
-	private static TitledPane pane(String title, javafx.scene.Node n, boolean expanded) {
-		TitledPane p = new TitledPane(title, n);
-		p.setExpanded(expanded);
-		p.setAnimated(false);
-		return p;
-	}
-
-	private static GridPane grid() {
-		GridPane g = new GridPane();
-		g.setHgap(8);
-		g.setVgap(6);
-		g.setPadding(new Insets(6));
-		return g;
+	private static Label heading(String text) {
+		Label l = new Label(text);
+		l.getStyleClass().add("field-title");
+		return l;
 	}
 
 	private static Label hint(String text) {
@@ -116,7 +113,24 @@ public class SettingsPanel extends ScrollPane {
 		return l;
 	}
 
-	private TitledPane scenarioPane() {
+	private static GridPane grid() {
+		GridPane g = new GridPane();
+		g.setHgap(8);
+		g.setVgap(6);
+		return g;
+	}
+
+	/** A label on the left and its input on the right, with a tooltip. */
+	private static HBox labelled(String label, TextField f, String tip) {
+		Label l = heading(label);
+		l.setMinWidth(130);
+		f.setTooltip(new Tooltip(tip));
+		HBox row = new HBox(8, l, f);
+		row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+		return row;
+	}
+
+	private VBox scenarioBlock() {
 		scenarioBox.setMaxWidth(Double.MAX_VALUE);
 		scenarioBox.setPromptText("Choose a saved scenario");
 		loadButton.setOnAction(e -> { if (scenarioBox.getValue() != null) onLoad.accept(scenarioBox.getValue()); });
@@ -140,93 +154,101 @@ public class SettingsPanel extends ScrollPane {
 				}
 			});
 		});
+		loadButton.setTooltip(new Tooltip("Put the chosen scenario's settings into the fields"));
+		saveButton.setTooltip(new Tooltip("Save the current settings under a name (data/scenarios)"));
 		HBox buttons = new HBox(8, loadButton, saveButton, deleteButton);
-		VBox box = new VBox(8, scenarioBox, buttons,
-				hint("A scenario is a saved set of settings. Load one, change it, run it, and compare the runs in the History tab."));
-		box.setPadding(new Insets(6));
-		return pane("Scenario", box, true);
+		return new VBox(6, heading("Scenario"), scenarioBox, buttons);
 	}
 
-	private TitledPane generalPane() {
-		GridPane g = grid();
-		row(g, 0, "Duration (min)", duration, "Simulated time of the run. 480 min = one 8-hour shift.");
-		row(g, 1, "Random seed", seed, "0 = different every run. Any other number repeats exactly the same run.");
-		return pane("Simulation", g, true);
+	private HBox arrivalRow() {
+		HBox row = new HBox(8, arrival.kind, arrival.mean, arrival.spread);
+		row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+		return row;
 	}
 
-	private TitledPane arrivalPane() {
-		GridPane g = grid();
-		g.add(new Label("Time between batches (min)"), 0, 0, 3, 1);
-		g.add(arrival.kind, 0, 1);
-		g.add(arrival.mean, 1, 1);
-		g.add(arrival.spread, 2, 1);
-		row(g, 2, "Batch size min (kg)", minQty, "Smallest batch of waste that arrives.");
-		row(g, 3, "Batch size max (kg)", maxQty, "Largest batch of waste that arrives.");
-		return pane("Arrivals", g, true);
+	private HBox batchRow() {
+		minQty.setTooltip(new Tooltip("Smallest batch of waste that arrives"));
+		maxQty.setTooltip(new Tooltip("Largest batch of waste that arrives"));
+		HBox row = new HBox(8, minQty, new Label("to"), maxQty);
+		row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+		return row;
 	}
 
-	private TitledPane mixPane() {
-		GridPane g = grid();
-		for (int i = 0; i < mix.length; i++) {
-			mix[i] = field();
-			row(g, i, WasteType.values()[i].getLabel() + " share", mix[i], "Relative share. The numbers do not need to add up to 100.");
-		}
-		g.add(hint("Shares are relative: 30, 30, 15, 15, 10 means 30 % plastic, and so on."), 0, mix.length, 3, 1);
-		return pane("Material mix", g, false);
+	/** Everything else, closed by default: stations, material mix, storage and breakdowns. */
+	private TitledPane moreSettings() {
+		VBox box = new VBox(12, stationGroup(), mixGroup(), storageGroup(), breakdownGroup());
+		box.setPadding(new Insets(8, 2, 8, 2));
+		TitledPane p = new TitledPane("More settings", box);
+		p.setExpanded(false);
+		p.setAnimated(false);
+		return p;
 	}
 
-	private TitledPane stationPane() {
+	private VBox stationGroup() {
 		GridPane g = grid();
-		g.add(bold("Station"), 0, 0);
-		g.add(bold("Capacity"), 1, 0);
-		g.add(bold("Processing time (min)"), 2, 0, 3, 1);
+		g.add(heading("Station"), 0, 0);
+		g.add(heading("Machines"), 1, 0);
+		for (javafx.scene.Node n : g.getChildren()) ((Label) n).setMinWidth(Region.USE_PREF_SIZE);
+		g.add(heading("Time (min): kind, mean, spread"), 2, 0, 3, 1);
 		for (int i = 0; i < servers.length; i++) {
 			servers[i] = field();
-			servers[i].setPrefColumnCount(3);
-			servers[i].setMaxWidth(50);
-			servers[i].setTooltip(new Tooltip("How many batches this station can process at the same time"));
+			servers[i].setPrefColumnCount(2);
+			servers[i].setMaxWidth(44);
+			servers[i].setTooltip(new Tooltip("How many batches this station can work on at the same time"));
 			stationTime[i] = new DistRow();
-			g.add(new Label(SimulationConfig.STATION_NAMES[i]), 0, i + 1);
+			stationTime[i].kind.setPrefWidth(100);
+			stationTime[i].mean.setMaxWidth(52);
+			stationTime[i].spread.setMaxWidth(52);
+			Label name = new Label(SimulationConfig.STATION_NAMES[i]);
+			name.setMinWidth(Region.USE_PREF_SIZE);
+			g.add(name, 0, i + 1);
 			g.add(servers[i], 1, i + 1);
 			g.add(stationTime[i].kind, 2, i + 1);
 			g.add(stationTime[i].mean, 3, i + 1);
 			g.add(stationTime[i].spread, 4, i + 1);
-			stationTime[i].mean.setMaxWidth(60);
-			stationTime[i].spread.setMaxWidth(60);
-			stationTime[i].kind.setPrefWidth(105);
 		}
-		g.add(hint("Capacity = batches handled at once (for Dispatch: trucks). Each time is a distribution: pick the kind, then its mean and spread."),
-				0, servers.length + 1, 5, 1);
-		return pane("Stations", g, false);
+		return new VBox(6, sectionTitle("Stations"), g,
+				hint("Machines = batches handled at once (Dispatch: trucks). Each time is a random distribution."));
 	}
 
-	private TitledPane storagePane() {
+	private VBox mixGroup() {
 		GridPane g = grid();
-		for (int i = 0; i < 4; i++) {
+		for (int i = 0; i < mix.length; i++) {
+			mix[i] = field();
+			mix[i].setTooltip(new Tooltip("Relative share; the numbers do not need to add up to 100"));
+			g.add(new Label(WasteType.values()[i].getLabel()), 0, i);
+			g.add(mix[i], 1, i);
+		}
+		return new VBox(6, sectionTitle("Material mix (relative shares)"), g);
+	}
+
+	private VBox storageGroup() {
+		GridPane g = grid();
+		for (int i = 0; i < storage.length; i++) {
 			storage[i] = field();
-			row(g, i, WasteType.values()[i].getLabel() + " storage (kg)", storage[i], "When full, finished batches wait in their machine.");
+			storage[i].setTooltip(new Tooltip("When full, finished batches wait in their machine"));
+			g.add(new Label(WasteType.values()[i].getLabel()), 0, i);
+			g.add(storage[i], 1, i);
 		}
-		return pane("Storage capacity", g, false);
+		return new VBox(6, sectionTitle("Storage size (kg)"), g);
 	}
 
-	private TitledPane breakdownPane() {
+	private VBox breakdownGroup() {
 		GridPane g = grid();
-		row(g, 0, "Time between breakdowns (min)", mtbf, "0 = no random breakdowns. Affects sorting and the four processing lines.");
-		row(g, 1, "Average repair time (min)", repair, "How long a broken machine stays out of use.");
-		g.add(hint("You can also break a machine yourself during a run by clicking it in the animation."), 0, 2, 3, 1);
-		return pane("Machine breakdowns", g, false);
+		g.add(new Label("Time between breakdowns (min)"), 0, 0);
+		g.add(mtbf, 1, 0);
+		g.add(new Label("Average repair time (min)"), 0, 1);
+		g.add(repair, 1, 1);
+		mtbf.setTooltip(new Tooltip("0 = no random breakdowns. Affects Sorting and the four material lines."));
+		repair.setTooltip(new Tooltip("How long a broken machine stays out of use"));
+		return new VBox(6, sectionTitle("Machine breakdowns"), g,
+				hint("You can also click a machine in the animation to break it or repair it."));
 	}
 
-	private static Label bold(String s) {
+	private static Label sectionTitle(String s) {
 		Label l = new Label(s);
-		l.setStyle("-fx-font-weight: bold;");
+		l.getStyleClass().add("section-title");
 		return l;
-	}
-
-	private static void row(GridPane g, int r, String label, TextField f, String tip) {
-		g.add(new Label(label), 0, r);
-		g.add(f, 1, r);
-		f.setTooltip(new Tooltip(tip));
 	}
 
 	// ---------------------------------------------------------------- data <-> fields
