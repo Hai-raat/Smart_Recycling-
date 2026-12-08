@@ -3,6 +3,8 @@ package simu.model;
 import simu.framework.Clock;
 import simu.framework.Trace;
 
+import java.util.Locale;
+
 /** A batch of waste (the "customer" of the framework): material type, quantity in kg and timing data. */
 public class Customer {
 	private final int id;
@@ -38,5 +40,11 @@ public class Customer {
 	public void reportResults() {
 		Trace.out(Trace.Level.INFO, String.format("Batch #%d (%s) left at %.2f, time in system %.2f%s",
 				id, type.getLabel(), removalTime, getTimeInSystem(), rejected ? " [rejected]" : ""));
+	}
+
+	/** Short readable description, for example "Batch #12: Glass, 640 kg". */
+	@Override
+	public String toString() {
+		return String.format(Locale.US, "Batch #%d: %s, %.0f kg%s", id, type.getLabel(), quantity, rejected ? " (rejected)" : "");
 	}
 }
