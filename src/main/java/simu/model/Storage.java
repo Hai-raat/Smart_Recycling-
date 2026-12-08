@@ -1,6 +1,7 @@
 package simu.model;
 
 import java.util.LinkedList;
+import java.util.Locale;
 
 /** Storage area for one material with a finite capacity in kg. First in, first out. */
 public class Storage {
@@ -53,4 +54,20 @@ public class Storage {
 	public double getMeanLevel(double total) { return total == 0 ? 0 : levelIntegral / total; }
 	/** Share of the run during which the storage was at least 95 % full. */
 	public double getFullShare(double total) { return total == 0 ? 0 : fullTime / total; }
+
+	/** Free space left in kg (never negative). */
+	public double getFreeSpace() { return Math.max(0, capacity - level); }
+
+	/** How full the storage is, from 0 to 100 %. */
+	public double getFillPercent() { return capacity <= 0 ? 0 : 100.0 * level / capacity; }
+
+	/** True when the level has reached the capacity, so nothing more fits. */
+	public boolean isFull() { return level >= capacity; }
+
+	/** Short readable description, for example "Plastic storage: 400 / 1000 kg (40 %), 1 batches". */
+	@Override
+	public String toString() {
+		return String.format(Locale.US, "%s storage: %.0f / %.0f kg (%.0f %%), %d batches",
+				name, level, capacity, getFillPercent(), items.size());
+	}
 }
